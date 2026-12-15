@@ -14,9 +14,9 @@ from app.services.sharepoint_service import (
     SharePointService,
 )
 from app.services.spreadsheet_service import (
-    GoogleSheetsService,
     SpreadsheetError,
     SpreadsheetGateway,
+    production_gateway,
 )
 from app.utils.machine_sort import parse_machine_id, sort_machines
 from app.utils.part_number import normalize_part_number
@@ -46,7 +46,7 @@ class MemorySpreadsheetSyncResult:
 
 
 class GoogleSheetsMemorySyncService:
-    """Refresh the in-process dashboard from Google Sheets without a database."""
+    """Refresh the in-process dashboard from production data without a database."""
 
     def __init__(
         self,
@@ -59,7 +59,7 @@ class GoogleSheetsMemorySyncService:
         numeric_inspection_service: SharePointNumericInspectionService | None = None,
     ) -> None:
         self.memory_store = memory_store
-        self.gateway = gateway or GoogleSheetsService(settings)
+        self.gateway = gateway or production_gateway(settings)
         self.drawing_service = drawing_service or NasDrawingService(
             settings.nas_drawing_directory
         )
@@ -70,13 +70,13 @@ class GoogleSheetsMemorySyncService:
         )
 
     def sync(self) -> MemorySpreadsheetSyncResult:
-        """Fully refresh Google Sheets, SharePoint, and NAS."""
+        """Fully refresh production data, SharePoint, and NAS."""
 
         with _SYNC_LOCK:
             return self._sync(refresh_all_documents=True)
 
     def sync_changed(self) -> MemorySpreadsheetSyncResult:
-        """Refresh Google Sheets and recheck documents only for changed part numbers."""
+        """Refresh production data and recheck documents only for changed part numbers."""
 
         with _SYNC_LOCK:
             return self._sync(refresh_all_documents=False)
@@ -85,8 +85,8 @@ class GoogleSheetsMemorySyncService:
         try:
             records = self.gateway.fetch_current_productions()
         except SpreadsheetError:
-            logger.exception("Google Sheets synchronization could not read the spreadsheet")
-            message = "Google Sheets を読み込めませんでした。設定と共有権限を確認してください。"
+            logger.exception("Could not read current production data")
+            message = self.gateway.error_message
             self.memory_store.mark_external_documents_unavailable(message)
             return MemorySpreadsheetSyncResult(
                 ok=False,
@@ -97,6 +97,7 @@ class GoogleSheetsMemorySyncService:
             )
 
         previous_dashboard = self.memory_store.get_dashboard()
+        refresh_all_documents = refresh_all_documents or previous_dashboard.degraded
         previous_by_machine_id = {
             machine.machine_id: machine for machine in previous_dashboard.machines
         }
@@ -179,7 +180,7 @@ class GoogleSheetsMemorySyncService:
         )
 
         success_count = len(records)
-        message = f"Google Sheets から {success_count} 件を同期しました。"
+        message = f"{self.gateway.source_name} から {success_count} 件を同期しました。"
         return MemorySpreadsheetSyncResult(
             ok=True,
             processed_count=len(records),

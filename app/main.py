@@ -39,13 +39,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         result = GoogleSheetsMemorySyncService(settings, get_memory_store()).sync()
         if result.ok:
             logger.info(
-                "Initial Google Sheets synchronization completed: processed=%s errors=%s",
+                "Initial production synchronization completed: processed=%s errors=%s",
                 result.processed_count,
                 result.error_count,
             )
         else:
             logger.error(
-                "Initial Google Sheets synchronization failed: %s", result.message
+                "Initial production synchronization failed: %s", result.message
             )
         if settings.auto_refresh_seconds > 0:
             background_tasks.append(create_task(refresh_google_sheets_periodically()))
@@ -68,6 +68,7 @@ def create_app() -> FastAPI:
     settings = get_settings()
     application = FastAPI(
         title=settings.app_name,
+        version=settings.app_version,
         debug=settings.debug,
         lifespan=lifespan,
     )

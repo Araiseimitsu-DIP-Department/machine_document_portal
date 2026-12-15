@@ -10,9 +10,9 @@ from app.models.current_production import CurrentProduction
 from app.models.machine import Machine
 from app.models.sync_history import SyncHistory
 from app.services.spreadsheet_service import (
-    GoogleSheetsService,
     SpreadsheetError,
     SpreadsheetGateway,
+    production_gateway,
 )
 from app.utils.part_number import normalize_part_number
 
@@ -29,17 +29,17 @@ class SpreadsheetSyncResult:
 
 
 class GoogleSheetsSyncService:
-    """Synchronize the configured production sheet into current_productions."""
+    """Synchronize the configured production data into current_productions."""
 
     def __init__(
         self, settings: Settings, *, gateway: SpreadsheetGateway | None = None
     ) -> None:
-        self.gateway = gateway or GoogleSheetsService(settings)
+        self.gateway = gateway or production_gateway(settings)
 
     def sync(self, session: Session) -> SpreadsheetSyncResult:
         started_at = datetime.now(timezone.utc)
         history = SyncHistory(
-            sync_type="google_sheets",
+            sync_type=self.gateway.sync_type,
             status="running",
             started_at=started_at,
             processed_count=0,
@@ -51,14 +51,14 @@ class GoogleSheetsSyncService:
         try:
             records = self.gateway.fetch_current_productions()
         except SpreadsheetError:
-            logger.exception("Google Sheets synchronization could not read the spreadsheet")
+            logger.exception("Could not read current production data")
             return self._finish(
                 history,
                 ok=False,
                 processed_count=0,
                 success_count=0,
                 error_count=1,
-                message="Google Sheets を読み込めませんでした。設定と共有権限を確認してください。",
+                message=self.gateway.error_message,
             )
 
         machines = session.scalars(
@@ -90,7 +90,7 @@ class GoogleSheetsSyncService:
         success_count = len(records) - error_count
         if unknown_machine_ids:
             logger.warning(
-                "Google Sheets contains machine IDs not registered in PostgreSQL: %s",
+                "Production source contains machine IDs not registered in PostgreSQL: %s",
                 ", ".join(unknown_machine_ids),
             )
             message = (
@@ -98,7 +98,7 @@ class GoogleSheetsSyncService:
                 f"未登録の機械ID {error_count} 件は取り込みませんでした。"
             )
         else:
-            message = f"Google Sheets から {success_count} 件を同期しました。"
+            message = f"{self.gateway.source_name} から {success_count} 件を同期しました。"
         return self._finish(
             history,
             ok=error_count == 0,

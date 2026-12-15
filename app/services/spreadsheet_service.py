@@ -3,6 +3,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+import httpx
+from pydantic import BaseModel, Field, ValidationError
+
 from app.config import Settings
 
 
@@ -28,8 +31,72 @@ class ProductionRecord:
 
 
 class SpreadsheetGateway:
+    source_name = "Google Sheets"
+    sync_type = "google_sheets"
+    error_message = (
+        "Google Sheets を読み込めませんでした。設定と共有権限を確認してください。"
+    )
+
     def fetch_current_productions(self) -> list[ProductionRecord]:
         raise NotImplementedError
+
+
+class _BoardMachine(BaseModel):
+    code: str
+    part_no: str | None
+    part_name: str | None
+    run_status: str | None
+
+
+class _BoardDay(BaseModel):
+    machines: list[_BoardMachine] = Field(min_length=1)
+
+
+class ProdBoardService(SpreadsheetGateway):
+    source_name = "製造管理ボード"
+    sync_type = "prodboard"
+    error_message = (
+        "製造管理ボードを読み込めませんでした。接続先と稼働状況を確認してください。"
+    )
+
+    def __init__(self, url: str) -> None:
+        self.url = url.rstrip("/") + "/api/day"
+
+    def fetch_current_productions(self) -> list[ProductionRecord]:
+        try:
+            response = httpx.get(self.url, timeout=15, trust_env=False)
+            response.raise_for_status()
+            board = _BoardDay.model_validate_json(response.content)
+        except (httpx.HTTPError, httpx.InvalidURL, ValidationError) as exc:
+            # 日次応答には担当者などの情報も含まれるため本文をログに残さない。
+            raise SpreadsheetFetchError(f"ProdBoard: {type(exc).__name__}") from None
+
+        records = []
+        seen = set()
+        for machine in board.machines:
+            code = machine.code.strip()
+            if not code or code in seen:
+                raise SpreadsheetFetchError(
+                    "ProdBoard: blank or duplicate machine code"
+                )
+            seen.add(code)
+            records.append(
+                ProductionRecord(
+                    machine_id=code,
+                    part_number=machine.part_no
+                    if (machine.part_no or "").strip()
+                    else None,
+                    product_name=(machine.part_name or "").strip() or None,
+                    production_status=(machine.run_status or "").strip() or None,
+                )
+            )
+        return records
+
+
+def production_gateway(settings: Settings) -> SpreadsheetGateway:
+    if url := settings.prodboard_url.strip():
+        return ProdBoardService(url)
+    return GoogleSheetsService(settings)
 
 
 ValuesFetcher = Callable[[str, str], Sequence[Sequence[object]]]
@@ -49,10 +116,18 @@ class GoogleSheetsService(SpreadsheetGateway):
     def fetch_current_productions(self) -> list[ProductionRecord]:
         spreadsheet_id, sheet_name = self._validate_settings()
         columns = {
-            "machine_id": _column_index(self.settings.google_spreadsheet_machine_column),
-            "part_number": _column_index(self.settings.google_spreadsheet_part_number_column),
-            "product_name": _column_index(self.settings.google_spreadsheet_product_name_column),
-            "production_status": _column_index(self.settings.google_spreadsheet_status_column),
+            "machine_id": _column_index(
+                self.settings.google_spreadsheet_machine_column
+            ),
+            "part_number": _column_index(
+                self.settings.google_spreadsheet_part_number_column
+            ),
+            "product_name": _column_index(
+                self.settings.google_spreadsheet_product_name_column
+            ),
+            "production_status": _column_index(
+                self.settings.google_spreadsheet_status_column
+            ),
         }
         last_column = max(columns.values())
         escaped_sheet_name = sheet_name.replace("'", "''")
@@ -70,7 +145,9 @@ class GoogleSheetsService(SpreadsheetGateway):
 
         records: list[ProductionRecord] = []
         seen_machine_ids: set[str] = set()
-        for row_number, row in enumerate(rows, start=self.settings.google_spreadsheet_start_row):
+        for row_number, row in enumerate(
+            rows, start=self.settings.google_spreadsheet_start_row
+        ):
             machine_id = _cell(row, columns["machine_id"])
             if not machine_id:
                 continue
@@ -121,7 +198,11 @@ class GoogleSheetsService(SpreadsheetGateway):
                 build("sheets", "v4", credentials=credentials, cache_discovery=False)
                 .spreadsheets()
                 .values()
-                .get(spreadsheetId=spreadsheet_id, range=range_name, majorDimension="ROWS")
+                .get(
+                    spreadsheetId=spreadsheet_id,
+                    range=range_name,
+                    majorDimension="ROWS",
+                )
                 .execute()
             )
             return response.get("values", [])

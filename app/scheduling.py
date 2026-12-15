@@ -31,12 +31,12 @@ async def refresh_google_sheets_periodically() -> None:
         result = await to_thread(service.sync_changed)
         if result.ok:
             logger.info(
-                "Scheduled Google Sheets synchronization completed: processed=%s",
+                "Scheduled production synchronization completed: processed=%s",
                 result.processed_count,
             )
         else:
             logger.error(
-                "Scheduled Google Sheets synchronization failed: %s",
+                "Scheduled production synchronization failed: %s",
                 result.message,
             )
 
@@ -62,7 +62,7 @@ def next_document_refresh_at(
 
 
 async def refresh_documents_at_scheduled_times() -> None:
-    """Fully refresh Google Sheets, SharePoint, and NAS at configured times."""
+    """Fully refresh production data, SharePoint, and NAS at configured times."""
 
     settings = get_settings()
     schedule = settings.document_refresh_schedule
