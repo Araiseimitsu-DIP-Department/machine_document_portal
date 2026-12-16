@@ -113,7 +113,7 @@ def build_overview_lanes(
 def _print_state_store(settings) -> ScheduledJobStateStore:
     return ScheduledJobStateStore(
         settings.scheduled_job_state_path,
-        spreadsheet_id=settings.google_spreadsheet_id,
+        spreadsheet_id="prodboard",
     )
 
 

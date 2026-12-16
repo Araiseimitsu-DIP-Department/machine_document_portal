@@ -3,18 +3,15 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
+from typing import Protocol
 
 from app.config import Settings
 from app.services.araichat_service import AraichatAmbiguousError, AraichatService
 from app.services.nas_drawing_service import NasDrawingAccessError, NasDrawingService
 from app.services.next_day_notification import build_next_day_notification
-from app.services.next_day_sheet_service import (
-    GoogleSheetsNextDayGateway,
-    NextBusinessDaySheetService,
-    NextDaySheetGateway,
-    SheetTarget,
-)
+from app.services.next_day_sheet_service import SheetTarget
 from app.services.pdf_print_service import PdfPrinter, RawPdfPrinter
+from app.services.prodboard_schedule import ProdBoardSchedule
 from app.services.scheduled_job_state_store import (
     NotificationPhase,
     ScheduledJobStateStore,
@@ -28,6 +25,12 @@ _EXTERNAL_ERROR_STATUSES = {
     "api_error",
     "not_checked",
 }
+
+
+class ScheduleGateway(Protocol):
+    def find_target(self, today: date) -> SheetTarget | None: ...
+
+    def fetch_part_numbers(self, sheet_name: str, *, target_date: date) -> list[str]: ...
 
 
 class ScheduledOperationError(RuntimeError):
@@ -48,7 +51,7 @@ class ScheduledOperationsService:
         self,
         settings: Settings,
         *,
-        gateway: NextDaySheetGateway | None = None,
+        gateway: ScheduleGateway | None = None,
         inspection_service: SharePointService | None = None,
         drawing_service: NasDrawingService | None = None,
         araichat_service: AraichatService | None = None,
@@ -56,11 +59,7 @@ class ScheduledOperationsService:
         state_store: ScheduledJobStateStore | None = None,
     ) -> None:
         self.settings = settings
-        self.gateway = gateway or GoogleSheetsNextDayGateway(settings)
-        self.target_service = NextBusinessDaySheetService(
-            self.gateway,
-            lookahead_days=settings.next_day_sheet_lookahead_days,
-        )
+        self.gateway = gateway or ProdBoardSchedule(settings)
         self.inspection_service = inspection_service or SharePointService(settings)
         self.drawing_service = drawing_service or NasDrawingService(
             settings.nas_drawing_directory
@@ -69,15 +68,15 @@ class ScheduledOperationsService:
         self.printer = printer or RawPdfPrinter(settings.drawing_printer_name)
         self.state_store = state_store or ScheduledJobStateStore(
             settings.scheduled_job_state_path,
-            spreadsheet_id=settings.google_spreadsheet_id,
+            spreadsheet_id="prodboard",
         )
 
     def check_and_notify(self, run_date: date) -> ScheduledOperationResult:
-        target = self.target_service.find_target(run_date)
+        target = self.gateway.find_target(run_date)
         if target is None:
             return ScheduledOperationResult(
                 status="no_target",
-                message="翌営業日のセット情報シートがないため通知をスキップしました。",
+                message="翌営業日が見つからないため通知をスキップしました。",
             )
 
         target_key = self.state_store.record_daily_target(run_date, target)
@@ -92,7 +91,7 @@ class ScheduledOperationsService:
         if stored_target is None:
             return ScheduledOperationResult(
                 status="no_target",
-                message="13:00に対象シートが決定されていないため再確認をスキップしました。",
+                message="13:00に対象日が決定されていないため再確認をスキップしました。",
             )
         target_key, target = stored_target
         return self._check_target_and_notify(
@@ -234,7 +233,7 @@ class ScheduledOperationsService:
         if stored_target is None:
             return ScheduledOperationResult(
                 status="no_target",
-                message="13:00に対象シートが決定されていないため印刷をスキップしました。",
+                message="13:00に対象日が決定されていないため印刷をスキップしました。",
             )
         target_key, target = stored_target
         return self._print_target(

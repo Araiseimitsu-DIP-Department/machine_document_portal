@@ -11,7 +11,7 @@ from app.services.document_search import (
     DocumentSearchResult,
 )
 from app.services.nas_drawing_service import NasDrawingService
-from app.services.next_day_sheet_service import SheetInfo
+from app.services.next_day_sheet_service import SheetTarget
 from app.services.pdf_print_service import PdfPrintError
 from app.services.scheduled_job_state_store import (
     ScheduledJobStateError,
@@ -24,8 +24,8 @@ class FakeGateway:
     def __init__(self, part_numbers: list[str]) -> None:
         self.part_numbers = part_numbers
 
-    def list_sheets(self) -> list[SheetInfo]:
-        return [SheetInfo(sheet_id=27, title="27S")]
+    def find_target(self, today: date) -> SheetTarget:
+        return SheetTarget(date(2026, 7, 27), 27, "27S")
 
     def fetch_part_numbers(
         self,

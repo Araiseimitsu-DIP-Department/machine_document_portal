@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     app_name: str = "Machine Document Portal"
     app_env: str = "development"
     app_port: int = Field(default=8000, ge=1, le=65535)
-    app_version: str = "1.2"
+    app_version: str = "1.3"
     app_data_dir: Path | None = None
     debug: bool = False
     use_sample_data: bool = True
@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     db_connect_timeout: int = Field(default=10, ge=1)
 
     prodboard_url: str = ""
+    prodboard_database_url: SecretStr | None = None
     google_credentials_path: str | None = None
     google_spreadsheet_id: str | None = None
     google_spreadsheet_sheet_name: str | None = None

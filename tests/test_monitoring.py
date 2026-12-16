@@ -22,7 +22,7 @@ def test_health_exclusion_and_restart(monkeypatch, tmp_path):
             before = client.get("/health", follow_redirects=False)
             assert before.status_code == 200
             assert before.json()["status"] == "ok"
-            assert before.json()["version"] == "1.2"
+            assert before.json()["version"] == "1.3"
             for _ in range(5):
                 assert client.get("/health/", follow_redirects=False).status_code == 200
             client.get("/static/manifest.json")
