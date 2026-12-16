@@ -46,6 +46,8 @@ class _BoardMachine(BaseModel):
     part_no: str | None
     part_name: str | None
     run_status: str | None
+    next_part_no: str | None = None
+    next_part_name: str | None = None
 
 
 class _BoardDay(BaseModel):
@@ -80,14 +82,17 @@ class ProdBoardService(SpreadsheetGateway):
                     "ProdBoard: blank or duplicate machine code"
                 )
             seen.add(code)
+            status = (machine.run_status or "").strip() or None
+            part_no, part_name = machine.part_no, machine.part_name
+            # セット中は生産開始予定日より前でも切替先の資料が必要。
+            if status == "セット中" and (machine.next_part_no or "").strip():
+                part_no, part_name = machine.next_part_no, machine.next_part_name
             records.append(
                 ProductionRecord(
                     machine_id=code,
-                    part_number=machine.part_no
-                    if (machine.part_no or "").strip()
-                    else None,
-                    product_name=(machine.part_name or "").strip() or None,
-                    production_status=(machine.run_status or "").strip() or None,
+                    part_number=part_no if (part_no or "").strip() else None,
+                    product_name=(part_name or "").strip() or None,
+                    production_status=status,
                 )
             )
         return records

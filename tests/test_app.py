@@ -32,6 +32,7 @@ def test_dashboard_renders_in_sample_mode_without_postgresql() -> None:
     assert response.status_code == 200
     assert "<title>稼働中工程内検査シート</title>" in response.text
     assert "稼働中工程内検査シート" in response.text
+    assert 'MACHINE DOCUMENT PORTAL <span class="portal-version">Ver.1.2</span>' in response.text
     assert "A-1" in response.text
     assert "候補が複数あります" in response.text
     assert "生産中品番なし" in response.text

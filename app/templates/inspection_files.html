@@ -6,7 +6,7 @@
 <div class="page inspection-files-page">
   <header class="inspection-files-header">
     <div>
-      <p class="page-eyebrow">MACHINE DOCUMENT PORTAL</p>
+      {% include "includes/portal_heading.html" %}
       <h1 class="page-title">{{ document_title }}</h1>
       <p class="inspection-files-summary">
         {{ machine.machine_id }}・{{ machine.part_number }}に関連する{{ document.candidates|length }}件のファイル

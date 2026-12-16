@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     app_name: str = "Machine Document Portal"
     app_env: str = "development"
     app_port: int = Field(default=8000, ge=1, le=65535)
-    app_version: str = "1.1"
+    app_version: str = "1.2"
     app_data_dir: Path | None = None
     debug: bool = False
     use_sample_data: bool = True

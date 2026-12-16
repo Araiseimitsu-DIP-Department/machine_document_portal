@@ -228,6 +228,7 @@ svg {
   font-weight: 700;
   letter-spacing: 0.12em;
 }
+.portal-version { margin-inline-start: 0.65em; white-space: nowrap; }
 .page-title { margin: 0; font-size: clamp(1.5rem, 2.2vw, 2rem); font-weight: 650; letter-spacing: -0.025em; }
 .page-actions { display: flex; align-items: center; gap: 1rem; flex: 0 0 auto; }
 .updated-summary {

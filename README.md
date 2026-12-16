@@ -163,6 +163,8 @@ PRODBOARD_URL=http://192.168.1.111:8032
 
 ポータルから `GET /api/day` で `machines` を読み取り、`code`（号機）、`part_no`（品番）、`part_name`（品名）、`run_status`（状態）を使います。ProdBoardのDB接続設定は不要です。「最新情報に更新」で同期件数と号機ごとの品番を確認してください。
 
+「セット中」で切替後の品番（`next_part_no`）がある場合は、開始予定日前でも切替後の品番・品名（`next_part_name`）を表示し、その品番で資料を検索します。切替後の品名が未登録の場合は品名を空欄にします。
+
 通信失敗、空の一覧、号機の重複などがあれば、前回の生産情報を残して資料リンクを無効にします。次の同期成功時に資料も全件再検索します。障害時に旧シートへは切り替わりません。
 
 `PRODBOARD_URL` が未設定または空欄の場合は [旧Google Sheets設定](docs/GOOGLE_SHEETS_PRODUCTION.md) を使います。翌営業日の通知・自動印刷は旧シート専用のため、廃止後は `SCHEDULED_OPERATIONS_ENABLED=false` のままにしてください。
@@ -267,7 +269,7 @@ ARAICHATは、実際の翌営業日シート `23S` と日付条件適用後の5�
 
 AACM監視には `http://127.0.0.1:<APP_PORT>/health` を登録します。
 `/health/` もリダイレクトなしで応答し、正常時はHTTP 200と
-`status=ok`、`version`（`APP_VERSION`、既定値1.1）、`access_total`を返します。
+`status=ok`、`version`（`APP_VERSION`、既定値1.2）、`access_total`を返します。
 メモリ・サンプル運用はDB接続不要（`database=disabled`）です。
 PostgreSQL運用では専用接続の接続タイムアウト1秒・SQLタイムアウト1秒で
 バックグラウンド確認し、10秒キャッシュします。初回確認中・失敗時・結果が

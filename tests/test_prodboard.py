@@ -46,6 +46,61 @@ def test_board_mapping(monkeypatch):
     )
 
 
+def test_setup_switches_product_and_document_search(monkeypatch, tmp_path):
+    settings = Settings(
+        _env_file=None,
+        prodboard_url="http://board",
+        use_sample_data=False,
+        dashboard_snapshot_path=tmp_path / "snapshot.json",
+    )
+    store = MemoryDashboardStore(settings)
+    service = GoogleSheetsMemorySyncService(settings, store)
+    machine = dict(
+        code="E-2",
+        part_no="KS4NS-M4",
+        part_name="旧製品",
+        run_status="稼働中",
+        next_part_no="KS5NS-M4",
+        next_part_name="新製品",
+        next_from="2026-12-17",
+    )
+
+    def get(url, **kwargs):
+        return httpx.Response(
+            200, request=httpx.Request("GET", url), json={"machines": [machine]}
+        )
+
+    monkeypatch.setattr(httpx, "get", get)
+    inspections, numeric, drawings = [], [], []
+    monkeypatch.setattr(
+        service.inspection_service,
+        "search_many",
+        lambda parts: inspections.append(parts) or {},
+    )
+    monkeypatch.setattr(
+        service.numeric_inspection_service,
+        "search_many",
+        lambda parts: numeric.append(parts) or {},
+    )
+    monkeypatch.setattr(service.drawing_service, "find_pdf", drawings.append)
+
+    def check_product(status, number, name):
+        machine["run_status"] = status
+        assert service.sync_changed().ok
+        row = store.get_dashboard().machines[0]
+        assert (row.part_number, row.product_name) == (number, name)
+
+    check_product("稼働中", "KS4NS-M4", "旧製品")
+    check_product("生産終了", "KS4NS-M4", "旧製品")
+    check_product("セット中", "KS5NS-M4", "新製品")
+    assert inspections == numeric == [("KS4NS-M4",), ("KS5NS-M4",)]
+    assert drawings == ["KS4NS-M4", "KS5NS-M4"]
+    machine["next_part_name"] = None
+    check_product("セット中", "KS5NS-M4", None)
+    machine["next_part_no"] = " "
+    check_product("セット中", "KS4NS-M4", "旧製品")
+
+
 @pytest.mark.parametrize("codes", [[], [" "], ["A", " A "], [None]])
 def test_invalid_board(monkeypatch, codes):
     def get(url, **kwargs):

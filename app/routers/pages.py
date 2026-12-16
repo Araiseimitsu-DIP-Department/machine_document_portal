@@ -131,6 +131,7 @@ def _shared_page_context(settings, *, active_page: str) -> dict[str, object]:
     return {
         "active_page": active_page,
         "app_env": settings.app_env,
+        "app_version": settings.app_version,
         "print_attention": print_attention,
         "dashboard_revision": (
             dashboard_updated_at.isoformat() if dashboard_updated_at else ""
